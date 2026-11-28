@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<!-- Адаптация под мобильные устройства -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Весёлый Платформер</title>
+<style>
+    /* Сброс отступов и запрет выделения/скролла при игре */
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: none;
+    }
+
+    html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        font-family: 'Comic Sans MS', 'Arial Rounded MT Bold', sans-serif;
+        background: linear-gradient(180deg, #87CEEB 0%, #B0E0E6 60%, #98D8C8 100%);
+    }
+
+    /* Контейнер игры — растягивается на весь экран */
+    #gameContainer {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+    }
+
+    /* Холст адаптируется под размер экрана */
+    #gameCanvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+    }
+
+    /* Верхняя панель с инструкцией и счётчиком */
+    #hud {
+        position: absolute;
+        top: 10px;
+        left: 0;
+        right: 0;
+        display: flex;
+        justify-content: space-between;
+        padding: 0 16px;
+        pointer-events: none;
+        z-index: 10;
+    }
+
+    #instruction {
+        background: rgba(255, 255, 255, 0.85);
+        color: #2c3e50;
+        padding: 8px 14px;
+        border-radius: 16px;
+        font-size: 14px;
+        font-weight: bold;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+
+    #score {
+        background: rgba(255, 215, 0, 0.95);
+        color: #5a3a00;
+        padding: 8px 14px;
+        border-radius: 16px;
+        font-size: 16px;
+        font-weight: bold;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+
+    /* Панель управления внизу экрана */
+    #controls {
+        position: absolute;
+        bottom: 20px;
+        left: 0;
+        right: 0;
+        display: flex;
+        justify-content: space-between;
+        padding: 0 20px;
+        z-index: 10;
+    }
+
+    .control-group {
+        display: flex;
+        gap: 12px;
+    }
+
+    /* Крупные удобные кнопки для пальца */
+    .btn {
+        width: 76px;
+        height: 76px;
+        min-width: 64px;
+        min-height: 64px;
+        border-radius: 50%;
+        border: 4px solid rgba(255, 255, 255, 0.9);
+        background: rgba(255, 255, 255, 0.35);
+        color: white;
+        font-size: 32px;
+        font-weight: bold;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        transition: transform 0.05s, background 0.1s;
+    }
+
+    .btn:active, .btn.active {
+        transform: scale(0.92);
+        background: rgba(255, 255, 255, 0.55);
+    }
+
+    #jumpBtn {
+        background: rgba(255, 105, 180, 0.5);
+        font-size: 24px;
+    }
+
+    #jumpBtn:active, #jumpBtn.active {
+        background: rgba(255, 105, 180, 0.75);
+    }
+
+    /* Оверлей для сообщений (победа/поражение) */
+    #overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.55);
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        z-index: 20;
+        padding: 20px;
+    }
+
+    #overlay.show {
+        display: flex;
+    }
+
+    #message {
+        background: white;
+        color: #2c3e50;
+        padding: 30px 40px;
+        border-radius: 24px;
+        font-size: 28px;
+        font-weight: bold;
+        text-align: center;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+        margin-bottom: 20px;
+        max-width: 90%;
+    }
+
+    #restartBtn {
+        padding: 16px 36px;
+        font-size: 20px;
+        font-weight: bold;
+        color: white;
+        background: linear-gradient(135deg, #ff6b6b, #ee5a6f);
+        border: none;
+        border-radius: 30px;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(238, 90, 111, 0.4);
+        font-family: inherit;
+    }
+
+    #restartBtn:active {
+        transform: scale(0.95);
+    }
+
+    /* Адаптация для маленьких экранов */
+    @media (max-width: 400px) {
+        .btn {
+            width: 68px;
+            height: 68px;
+            font-size: 28px;
+        }
+        #instruction {
+            font-size: 12px;
+            padding: 6px 10px;
+        }
+        #score {
+            font-size: 14px;
+            padding: 6px 10px;
+        }
+    }
+</style>
+</head>
+<body>
+<div id="gameContainer">
+    <!-- Игровой холст -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Верхняя панель: инструкция и счётчик монет -->
+    <div id="hud">
+        <div id="instruction">Собери 3 монеты и дойди до флага 🏁</div>
+        <div id="score">🪙 0 / 3</div>
+    </div>
+
+    <!-- Кнопки управления -->
+    <div id="controls">
+        <div class="control-group">
+            <button class="btn" id="leftBtn">◀</button>
+            <button class="btn" id="rightBtn">▶</button>
+        </div>
+        <div class="control-group">
+            <button class="btn" id="jumpBtn">▲</button>
+        </div>
+    </div>
+
+    <!-- Оверлей с сообщением и кнопкой перезапуска -->
+    <div id="overlay">
+        <div id="message"></div>
+        <button id="restartBtn">Играть снова</button>
+    </div>
+</div>
+
+<script>
+/* =========================================================
+   ВЕСЁЛЫЙ ПЛАТФОРМЕР — детская игра на Canvas
+   ========================================================= */
+
+// Получаем элементы
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const overlay = document.getElementById('overlay');
+const messageEl = document.getElementById('message');
+const restartBtn = document.getElementById('restartBtn');
+
+// Логическое разрешение игры (координаты в этих единицах)
+const GAME_WIDTH = 800;
+const GAME_HEIGHT = 500;
+
+// Устанавливаем внутренние размеры холста
+canvas.width = GAME_WIDTH;
+canvas.height = GAME_HEIGHT;
+
+/* ---------- Физика и константы ---------- */
+const GRAVITY = 1800;        // сила гравитации (px/с²)
+const MOVE_SPEED = 260;      // скорость движения (px/с)
+const JUMP_SPEED = -680;     // скорость прыжка (px/с)
+const COYOTE_TIME = 0.1;     // "время койота" — можно прыгнуть чуть после схода с платформы
+
+/* ---------- Состояние ввода ---------- */
+const input = {
+    left: false,
+    right: false,
+    jump: false,
+    jumpPressed: false   // одноразовое нажатие прыжка
+};
+
+/* ---------- Игровые объекты ---------- */
+let player, platforms, coins, flag;
+let coinsCollected = 0;
+let gameState = 'playing'; // 'playing' | 'won' | 'lost'
+let lastTime = 0;
+
+/* ---------- Создание уровня ---------- */
+function createLevel() {
+    // Игрок — круглый герой с глазами
+    player = {
+        x: 60,
+        y: 380,
+        w: 40,
+        h: 40,
+        vx: 0,
+        vy: 0,
+        onGround: false,
+        coyoteTimer: 0,
+        facing: 1,       // 1 — вправо, -1 — влево
+        blinkTimer: 0
+    };
+
+    // Платформы (5 штук + 2 "земли" по краям, итого 7)
+    platforms = [
+        // Стартовая земля слева
+        { x: 0, y: 440, w: 220, h: 60, color: '#6bcf6b' },
+        // Платформы-ступеньки
+        { x: 270, y: 380, w: 110, h: 20, color: '#6bcf6b' },
+        { x: 420, y: 320, w: 110, h: 20, color: '#6bcf6b' },
+        { x: 560, y: 260, w: 110, h: 20, color: '#6bcf6b' },
+        { x: 400, y: 180, w: 100, h: 20, color: '#6bcf6b' },
+        // Верхняя платформа
+        { x: 200, y: 140, w: 100, h: 20, color: '#6bcf6b' },
+        // Финишная земля справа
+        { x: 680, y: 400, w: 120, h: 100, color: '#6bcf6b' }
+    ];
+
+    // Монеты — 3 штуки, разбросаны по платформам
+    coins = [
+        { x: 325, y: 350, r: 12, collected: false, bob: 0 },
+        { x: 475, y: 290, r: 12, collected: false, bob: 0 },
+        { x: 615, y: 230, r: 12, collected: false, bob: 0 }
+    ];
+
+    // Финишный флаг на правой земле
+    flag = {
+        x: 720,
+        y: 330,
+        w: 40,
+        h: 70
+    };
+
+    coinsCollected = 0;
+    gameState = 'playing';
+    updateScore();
+}
+
+/* ---------- Обновление счётчика ---------- */
+function updateScore() {
+    scoreEl.textContent = '🪙 ' + coinsCollected + ' / 3';
+}
+
+/* ---------- Обработка ввода с кнопок ---------- */
+function setupTouchControls() {
+    const leftBtn = document.getElementById('leftBtn');
+    const rightBtn = document.getElementById('rightBtn');
+    const jumpBtn = document.getElementById('jumpBtn');
+
+    // Универсальная функция привязки кнопки
+    function bindButton(btn, key) {
+        const activate = (e) => {
+            e.preventDefault();
+            input[key] = true;
+            if (key === 'jump') input.jumpPressed = true;
+            btn.classList.add('active');
+        };
+        const deactivate = (e) => {
+            e.preventDefault();
+            input[key] = false;
+            btn.classList.remove('active');
+        };
+
+        // Сенсорные события
+        btn.addEventListener('touchstart', activate, { passive: false });
+        btn.addEventListener('touchend', deactivate, { passive: false });
+        btn.addEventListener('touchcancel', deactivate, { passive: false });
+
+        // Мышь (для тестирования на ПК)
+        btn.addEventListener('mousedown', activate);
+        btn.addEventListener('mouseup', deactivate);
+        btn.addEventListener('mouseleave', deactivate);
+    }
+
+    bindButton(leftBtn, 'left');
+    bindButton(rightBtn, 'right');
+    bindButton(jumpBtn, 'jump');
+}
+
+/* ---------- Клавиатура для компьютера ---------- */
+function setupKeyboard() {
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+            if (!input.jump) input.jumpPressed = true;
+            input.jump = true;
+        }
+        // Отключаем прокрутку стрелками/пробелом
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+            e.preventDefault();
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') input.jump = false;
+    });
+}
+
+/* ---------- Отключаем случайный скролл страницы ---------- */
+document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+/* ---------- Обновление физики ---------- */
+function update(dt) {
+    if (gameState !== 'playing') return;
+
+    // Горизонтальное движение
+    player.vx = 0;
+    if (input.left) {
+        player.vx = -MOVE_SPEED;
+        player.facing = -1;
+    }
+    if (input.right) {
+        player.vx = MOVE_SPEED;
+        player.facing = 1;
+    }
+
+    // Прыжок (с учётом "времени койота")
+    if (input.jumpPressed && (player.onGround || player.coyoteTimer > 0)) {
+        player.vy = JUMP_SPEED;
+        player.onGround = false;
+        player.coyoteTimer = 0;
+    }
+    input.jumpPressed = false;
+
+    // Гравитация
+    player.vy += GRAVITY * dt;
+    // Ограничиваем максимальную скорость падения
+    if (player.vy > 1200) player.vy = 1200;
+
+    // Таймер "койота" (если только что сошли с платформы — ещё можно прыгнуть)
+    if (!player.onGround) {
+        player.coyoteTimer -= dt;
+    }
+
+    // Движение по X и проверка столкновений
+    player.x += player.vx * dt;
+    resolveCollisions('x');
+
+    // Движение по Y и проверка столкновений
+    const wasOnGround = player.onGround;
+    player.onGround = false;
+    player.y += player.vy * dt;
+    resolveCollisions('y');
+
+    // Если только что приземлились — сбрасываем таймер койота
+    if (player.onGround && !wasOnGround) {
+        player.coyoteTimer = 0;
+    }
+    // Если только что сошли с платформы — запускаем таймер койота
+    if (!player.onGround && wasOnGround && player.vy >= 0) {
+        player.coyoteTimer = COYOTE_TIME;
+    }
+
+    // Границы экрана по X
+    if (player.x < 0) player.x = 0;
+    if (player.x + player.w > GAME_WIDTH) player.x = GAME_WIDTH - player.w;
+
+    // Падение в пропасть — проигрыш
+    if (player.y > GAME_HEIGHT + 100) {
+        gameState = 'lost';
+        showMessage('Упс! Попробуй снова 😢');
+        return;
+    }
+
+    // Сбор монет
+    const pcx = player.x + player.w / 2;
+    const pcy = player.y + player.h / 2;
+    for (const coin of coins) {
+        if (coin.collected) continue;
+        // Анимация покачивания
+        coin.bob += dt * 3;
+        const dx = pcx - coin.x;
+        const dy = pcy - (coin.y + Math.sin(coin.bob) * 4);
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < coin.r + player.w / 2 - 4) {
+            coin.collected = true;
+            coinsCollected++;
+            updateScore();
+        }
+    }
+
+    // Проверка финиша
+    if (coinsCollected >= 3) {
+        if (rectOverlap(player, flag)) {
+            gameState = 'won';
+            showMessage('Уровень пройден! 🎉');
+        }
+    }
+
+    // Анимация моргания героя
+    player.blinkTimer += dt;
+}
+
+/* ---------- Разрешение столкновений с платформами ---------- */
+function resolveCollisions(axis) {
+    for (const p of platforms) {
+        if (!rectOverlap(player, p)) continue;
+
+        if (axis === 'x') {
+            // Двигаемся вправо — упираемся в левый край платформы
+            if (player.vx > 0) {
+                player.x = p.x - player.w;
+            }
+            // Двигаемся влево — упираемся в правый край
+            else if (player.vx < 0) {
+                player.x = p.x + p.w;
+            }
+            player.vx = 0;
+        } else {
+            // Двигаемся вниз — приземляемся сверху
+            if (player.vy > 0) {
+                player.y = p.y - player.h;
+                player.vy = 0;
+                player.onGround = true;
+            }
+            // Двигаемся вверх — ударяемся головой
+            else if (player.vy < 0) {
+                player.y = p.y + p.h;
+                player.vy = 0;
+            }
+        }
+    }
+}
+
+/* ---------- Проверка пересечения двух прямоугольников ---------- */
+function rectOverlap(a, b) {
+    return a.x < b.x + b.w &&
+           a.x + a.w > b.x &&
+           a.y < b.y + b.h &&
+           a.y + a.h > b.y;
+}
+
+/* ---------- Отрисовка кадра ---------- */
+function draw() {
+    // Фон — небо с облаками
+    drawBackground();
+
+    // Платформы
+    for (const p of platforms) {
+        drawPlatform(p);
+    }
+
+    // Монеты
+    for (const coin of coins) {
+        if (!coin.collected) drawCoin(coin);
+    }
+
+    // Флаг
+    drawFlag(flag);
+
+    // Герой
+    drawPlayer(player);
+}
+
+/* ---------- Фон с облаками и солнцем ---------- */
+function drawBackground() {
+    // Градиент неба
+    const grad = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+    grad.addColorStop(0, '#87CEEB');
+    grad.addColorStop(1, '#B0E0E6');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    // Солнце
+    ctx.fillStyle = 'rgba(255, 235, 100, 0.9)';
+    ctx.beginPath();
+    ctx.arc(700, 80, 35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 235, 100, 0.3)';
+    ctx.beginPath();
+    ctx.arc(700, 80, 50, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Облака
+    drawCloud(100, 80, 1);
+    drawCloud(350, 50, 0.8);
+    drawCloud(550, 110, 1.1);
+
+    // Дальние холмы
+    ctx.fillStyle = 'rgba(120, 200, 150, 0.5)';
+    ctx.beginPath();
+    ctx.moveTo(0, 440);
+    ctx.quadraticCurveTo(150, 380, 300, 440);
+    ctx.quadraticCurveTo(450, 400, 600, 440);
+    ctx.quadraticCurveTo(720, 410, 800, 440);
+    ctx.lineTo(800, 500);
+    ctx.lineTo(0, 500);
+    ctx.closePath();
+    ctx.fill();
+}
+
+function drawCloud(x, y, scale) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.beginPath();
+    ctx.arc(x, y, 18 * scale, 0, Math.PI * 2);
+    ctx.arc(x + 20 * scale, y - 8 * scale, 22 * scale, 0, Math.PI * 2);
+    ctx.arc(x + 42 * scale, y, 18 * scale, 0, Math.PI * 2);
+    ctx.arc(x + 22 * scale, y + 6 * scale, 16 * scale, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+/* ---------- Платформа с травкой ---------- */
+function drawPlatform(p) {
+    // Основа
+    ctx.fillStyle = '#8B5A2B';
+    ctx.fillRect(p.x, p.y + 6, p.w, p.h - 6);
+
+    // Трава сверху
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x, p.y, p.w, 8);
+
+    // Тёмная трава (детали)
+    ctx.fillStyle = '#4fa84f';
+    for (let i = 0; i < p.w; i += 12) {
+        ctx.fillRect(p.x + i, p.y + 8, 2, 3);
+    }
+
+    // Блик сверху
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.fillRect(p.x, p.y, p.w, 2);
+}
+
+/* ---------- Монета (жёлтый кружок с блеском) ---------- */
+function drawCoin(coin) {
+    const bobY = Math.sin(coin.bob) * 4;
+    const cx = coin.x;
+    const cy = coin.y + bobY;
+
+    // Внешнее свечение
+    ctx.fillStyle = 'rgba(255, 220, 50, 0.3)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, coin.r + 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Основная монета
+    ctx.fillStyle = '#FFD700';
+    ctx.beginPath();
+    ctx.arc(cx, cy, coin.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Обводка
+    ctx.strokeStyle = '#DAA520';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Блик
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.beginPath();
+    ctx.arc(cx - 4, cy - 4, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Звёздочка внутри
+    ctx.fillStyle = '#B8860B';
+    ctx.font = 'bold 12px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('★', cx, cy + 1);
+}
+
+/* ---------- Финишный флаг ---------- */
+function drawFlag(f) {
+    // Древко
+    ctx.fillStyle = '#8B4513';
+    ctx.fillRect(f.x + 4, f.y, 4, f.h);
+
+    // Основание
+    ctx.fillStyle = '#5D3A1A';
+    ctx.fillRect(f.x, f.y + f.h - 6, 12, 6);
+
+    // Полотнище флага (с лёгкой анимацией)
+    const wave = Math.sin(Date.now() / 200) * 2;
+    ctx.fillStyle = gameState === 'won' ? '#FFD700' : '#32CD32';
+    ctx.beginPath();
+    ctx.moveTo(f.x + 8, f.y + 6);
+    ctx.lineTo(f.x + 38 + wave, f.y + 14);
+    ctx.lineTo(f.x + 36 - wave, f.y + 24);
+    ctx.lineTo(f.x + 8, f.y + 30);
+    ctx.closePath();
+    ctx.fill();
+
+    // Обводка
+    ctx.strokeStyle = '#228B22';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Звёздочка на флаге
+    ctx.fillStyle = 'white';
+    ctx.font = 'bold 14px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('★', f.x + 22 + wave / 2, f.y + 18);
+}
+
+/* ---------- Герой (круг с глазами) ---------- */
+function drawPlayer(p) {
+    const cx = p.x + p.w / 2;
+    const cy = p.y + p.h / 2;
+    const r = p.w / 2;
+
+    // Тень под героем
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.beginPath();
+    ctx.ellipse(cx, p.y + p.h + 2, r * 0.8, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Тело
+    ctx.fillStyle = '#4A90E2';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Обводка
+    ctx.strokeStyle = '#2C5F9E';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Блик
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.4, cy - r * 0.4, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Глаза
+    const eyeOffsetX = p.facing * 4;
+    const eyeY = cy - 4;
+    const blinking = (Math.floor(player.blinkTimer * 2) % 10 === 0);
+
+    // Белки
+    ctx.fillStyle = 'white';
+    ctx.beginPath();
+    ctx.arc(cx - 7 + eyeOffsetX, eyeY, 6, 0, Math.PI * 2);
+    ctx.arc(cx + 7 + eyeOffsetX, eyeY, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Зрачки
+    ctx.fillStyle = '#222';
+    if (blinking) {
+        // Моргание — линии
+        ctx.strokeStyle = '#222';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 11 + eyeOffsetX, eyeY);
+        ctx.lineTo(cx - 3 + eyeOffsetX, eyeY);
+        ctx.moveTo(cx + 3 + eyeOffsetX, eyeY);
+        ctx.lineTo(cx + 11 + eyeOffsetX, eyeY);
+        ctx.stroke();
+    } else {
+        ctx.beginPath();
+        ctx.arc(cx - 6 + eyeOffsetX + p.facing * 2, eyeY, 3, 0, Math.PI * 2);
+        ctx.arc(cx + 8 + eyeOffsetX + p.facing * 2, eyeY, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Блик в глазах
+        ctx.fillStyle = 'white';
+        ctx.beginPath();
+        ctx.arc(cx - 5 + eyeOffsetX + p.facing * 2, eyeY - 1, 1, 0, Math.PI * 2);
+        ctx.arc(cx + 9 + eyeOffsetX + p.facing * 2, eyeY - 1, 1, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // Рот (улыбка)
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx + eyeOffsetX, cy + 6, 5, 0.1 * Math.PI, 0.9 * Math.PI);
+    ctx.stroke();
+
+    // Щёчки
+    ctx.fillStyle = 'rgba(255, 150, 150, 0.5)';
+    ctx.beginPath();
+    ctx.arc(cx - 12, cy + 4, 3, 0, Math.PI * 2);
+    ctx.arc(cx + 12, cy + 4, 3, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+/* ---------- Показать сообщение на оверлее ---------- */
+function showMessage(text) {
+    messageEl.textContent = text;
+    overlay.classList.add('show');
+}
+
+/* ---------- Скрыть оверлей ---------- */
+function hideMessage() {
+    overlay.classList.remove('show');
+}
+
+/* ---------- Полный перезапуск игры ---------- */
+function restartGame() {
+    hideMessage();
+    createLevel();
+    lastTime = performance.now();
+}
+
+/* ---------- Главный игровой цикл с delta time ---------- */
+function gameLoop(timestamp) {
+    // Вычисляем deltaTime в секундах
+    if (!lastTime) lastTime = timestamp;
+    let dt = (timestamp - lastTime) / 1000;
+    lastTime = timestamp;
+
+    // Ограничиваем dt, чтобы при сворачивании вкладки не было "телепортов"
+    if (dt > 0.1) dt = 0.1;
+
+    update(dt);
+    draw();
+
+    requestAnimationFrame(gameLoop);
+}
+
+/* ---------- Инициализация ---------- */
+function init() {
+    setupTouchControls();
+    setupKeyboard();
+    restartBtn.addEventListener('click', restartGame);
+    restartBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        restartGame();
+    }, { passive: false });
+
+    createLevel();
+    lastTime = performance.now();
+    requestAnimationFrame(gameLoop);
+}
+
+// Запускаем игру после загрузки страницы
+window.addEventListener('load', init);
+</script>
+</body>
+</html>
